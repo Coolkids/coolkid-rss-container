@@ -12,7 +12,7 @@ ARG ANITOPY_REF=main
 # =========================================================
 # Backend Build
 # =========================================================
-FROM maven:3.9-eclipse-temurin-21-alpine AS backend-builder
+FROM maven:3.9-eclipse-temurin-25-alpine AS backend-builder
 
 ARG BACKEND_REPO
 ARG BACKEND_REF
@@ -73,7 +73,7 @@ RUN npm install \
 # =========================================================
 # Runtime
 # =========================================================
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 
 RUN apk add --no-cache \
     nginx \
@@ -132,7 +132,7 @@ HEALTHCHECK \
     --timeout=5s \
     --start-period=30s \
     --retries=3 \
-    CMD curl -fsS http://127.0.0.1/ || exit 1
+    CMD curl -fsS --max-time 1 -o /dev/null http://127.0.0.1/ && curl -sS --fail-with-body --max-time 4 http://127.0.0.1:8081/coolkid-rss/health
 
 
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]

@@ -98,14 +98,17 @@ mvn -f anitopy4j/pom.xml install -DskipTests
 
 - 对外监听 `80` 端口，宿主机可按需映射到其他端口。
 - 时区为 `Asia/Shanghai`，可通过 `TZ` 覆盖。
-- Java 启动参数默认为空，可通过 `JAVA_OPTS` 传入，例如：
+- Java 启动时固定启用 `--enable-native-access=ALL-UNNAMED`，可通过 `JAVA_OPTS` 追加参数，例如：
 
   ```bash
   -e JAVA_OPTS="-Xms256m -Xmx512m"
   ```
 
 - 后端在容器内部监听 `8081`，Nginx 将 `/coolkid-rss/api/` 请求转发到该地址。
-- 容器内置健康检查，会请求 `http://127.0.0.1/`。
+- 容器每 30 秒检查 Nginx 首页和后端，启动宽限期为 30 秒，连续失败 3 次后标记为 `unhealthy`。已有 Compose 部署请同步更新或删除旧的首页探针，以免覆盖镜像配置。
+- 在容器内执行 `curl -i http://127.0.0.1:8081/coolkid-rss/health` 查看 `mongodb`、`redis` 和 `scheduler`。全部为 `UP` 时返回 HTTP 200，任一异常返回 503。默认 Nginx 不对外转发此接口。
+- MongoDB 和 Redis 并行执行 ping，分别限时 3 秒。调度检查要求已注册的定时任务有下一次执行时间，且生产模式下最近 30 秒内成功轮询过 RSS 队列（空队列也算成功）。此检查不判断每条订阅或下载是否成功。
+- 构建时请确保 `BACKEND_REF` 指向包含该接口的后端版本。
 
 查看容器日志：
 
@@ -129,8 +132,6 @@ docker logs -f coolkid-rss
 | `CRW_SERVER_LOG_NAME` | `logging.file.name` | `coolkidrss.log` | 日志文件名 |
 | `CRW_SNID_DB` | `coolkidrss.databaseId` | `1` | Snowflake 数据库标识，范围 `0–31` |
 | `CRW_SNID_ND` | `coolkidrss.nodeId` | `1` | Snowflake 节点标识，范围 `0–31` |
-| `CRW_SETTING_CLEAN_DATA` | `coolkidrss.clean.data` | `false` | 是否清理历史数据 |
-| `CRW_SETTING_CLEAN_DATA_MONTH` | `coolkidrss.keep.data.month` | `12` | 保留最近多少个月的数据 |
 | `CRW_RSS_CODE_PATCH_MAX_BYTES` | `coolkidrss.rss.code.patch.max-bytes` | `524288` | 代码类型 RSS 单条提交 patch 最大保存字节数；超出后截断，避免大 patch 占用过多内存和存储 |
 | `CRW_RSS_ENRICHMENT_CONCURRENCY` | `coolkidrss.rss.enrichment.concurrency` | `3` | RSS 类型数据异步补充的全局并发数，限制 TMDB 和代码 patch 外部请求 |
 | `CRW_TMDB_API_TOKEN` | `coolkidrss.tmdb.api-token` | 空 | TMDB API Read Access Token；支持使用 `;` 分隔多个 Token，查询失败时自动切换；查询结果 Redis 缓存 7 天 |
@@ -173,8 +174,6 @@ services:
       CRW_SERVER_LOG_LEVEL: info
       CRW_SNID_DB: "1"
       CRW_SNID_ND: "1"
-      CRW_SETTING_CLEAN_DATA: "false"
-      CRW_SETTING_CLEAN_DATA_MONTH: "12"
       # 代码类型 RSS 的 patch 最大保存/预览大小（字节）
       CRW_RSS_CODE_PATCH_MAX_BYTES: "524288"
       # RSS 类型数据异步补充的全局并发数
@@ -184,7 +183,7 @@ services:
       CRW_TMDB_LANGUAGE: zh-CN
 
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS --max-time 1 -o /dev/null http://127.0.0.1/ && curl -sS --fail-with-body --max-time 4 http://127.0.0.1:8081/coolkid-rss/health"]
       interval: 30s
       timeout: 5s
       retries: 3
