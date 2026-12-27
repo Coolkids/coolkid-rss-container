@@ -37,6 +37,18 @@ RUN git clone \
 
 WORKDIR /build/backend
 
+# Disable development mode in the image's source checkout only.
+RUN set -eu; \
+    config=src/main/resources/application.properties; \
+    key='^[[:space:]]*coolkidrss[.]devmode([[:space:]:=]|$)'; \
+    if grep -Eq "$key" "$config"; then \
+        sed -i -E "s/$key.*/coolkidrss.devmode=false/" "$config"; \
+    else \
+        test -f "$config"; \
+        printf '\ncoolkidrss.devmode=false\n' >> "$config"; \
+    fi; \
+    grep -Fxq 'coolkidrss.devmode=false' "$config"
+
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -f /build/anitopy4j/pom.xml install \
     -DskipTests \

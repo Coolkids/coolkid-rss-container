@@ -82,7 +82,7 @@ docker build \
 
 1. 从 `ANITOPY_REPO` 拉取 `ANITOPY_REF`。
 2. 执行 `mvn -f /build/anitopy4j/pom.xml install -DskipTests`，将依赖安装到构建容器的 Maven 仓库。
-3. 从 `BACKEND_REPO` 拉取后端并执行 `mvn clean package -DskipTests`。
+3. 在构建容器内检查后端的 `src/main/resources/application.properties`，将 `coolkidrss.devmode` 设为 `false`，缺少该配置时自动补充。验证通过后执行 `mvn clean package -DskipTests`，不修改本地开发配置。
 4. 从 `FRONTEND_REPO` 拉取前端并执行 `npm install && npm run build`。
 
 后端的 Maven 依赖坐标为 `io.github.coolkid:anitopy4j:1.0.0-SNAPSHOT`。如果只在宿主机直接构建后端而不使用本 Dockerfile，需要先安装远程依赖：
